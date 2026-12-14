@@ -36,12 +36,6 @@ java {
     targetCompatibility = JavaVersion.VERSION_25
 }
 
-jar {
-    from("LICENSE") {
-        rename { "${it}_${project.base.archivesName.get()}"}
-    }
-}
-
 tasks.withType(AbstractArchiveTask).configureEach {
     archiveVersion.set("${project.mod_version}-${project.minecraft_version}-${project.modloader}")
 }
