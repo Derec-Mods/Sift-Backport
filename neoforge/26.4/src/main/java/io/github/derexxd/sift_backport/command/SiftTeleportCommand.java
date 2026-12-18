@@ -5,16 +5,17 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.PermissionCheck;
 import net.minecraft.server.permissions.Permissions;
 import net.minecraft.world.entity.Relative;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 
 import java.util.Collection;
@@ -37,7 +38,7 @@ public class SiftTeleportCommand {
             Commands.literal("siftteleport")
                 .executes(context -> teleportPlayers(context.getSource(), Collections.singleton(context.getSource().getPlayerOrException())))
                 .then(Commands.argument("targets", EntityArgument.players())
-                    .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
+                    .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
                     .executes(context -> teleportPlayers(context.getSource(), EntityArgument.getPlayers(context, "targets")))
                 )
         );
@@ -45,7 +46,7 @@ public class SiftTeleportCommand {
             Commands.literal("sifttp")
                 .executes(context -> teleportPlayers(context.getSource(), Collections.singleton(context.getSource().getPlayerOrException())))
                 .then(Commands.argument("targets", EntityArgument.players())
-                    .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
+                    .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
                     .executes(context -> teleportPlayers(context.getSource(), EntityArgument.getPlayers(context, "targets")))
                 )
         );
@@ -72,16 +73,35 @@ public class SiftTeleportCommand {
                 targetLevel = siftLevel;
             }
 
-                        double x = player.getX();
-            double z = player.getZ();
-            BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos((int) x, 180, (int) z);
-            while (pos.getY() < 310 && (!targetLevel.isEmptyBlock(pos) || !targetLevel.isEmptyBlock(pos.above()))) {
-                pos.setY(pos.getY() + 1);
+            int bx = (int) Math.floor(player.getX());
+            int bz = (int) Math.floor(player.getZ());
+            int minY = targetLevel.getMinY();
+            int y = targetLevel.getHeight(Heightmap.Types.MOTION_BLOCKING, bx, bz);
+            if (y <= minY) {
+                outer:
+                for (int r = 16; r <= 128; r += 16) {
+                    for (int dx = -r; dx <= r; dx += 16) {
+                        for (int dz = -r; dz <= r; dz += 16) {
+                            if (Math.abs(dx) != r && Math.abs(dz) != r) {
+                                continue;
+                            }
+                            int hy = targetLevel.getHeight(Heightmap.Types.MOTION_BLOCKING, bx + dx, bz + dz);
+                            if (hy > minY) {
+                                bx += dx;
+                                bz += dz;
+                                y = hy;
+                                break outer;
+                            }
+                        }
+                    }
+                }
             }
-            double y = pos.getY();
+            if (y <= minY) {
+                y = 256;
+            }
 
             Set<Relative> relatives = Collections.emptySet();
-            player.teleportTo(targetLevel, x, y, z, relatives, player.getYRot(), 0.0F, true);
+            player.teleportTo(targetLevel, bx + 0.5, y, bz + 0.5, relatives, player.getYRot(), 0.0F, true);
         }
 
         return targets.size();
